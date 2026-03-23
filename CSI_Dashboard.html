@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CSI Data Analysis Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;padding:20px}
+h1{text-align:center;margin-bottom:8px;font-size:1.8rem;color:#38bdf8}
+.subtitle{text-align:center;color:#94a3b8;margin-bottom:24px;font-size:.9rem}
+.kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:24px}
+.kpi{background:#1e293b;border-radius:12px;padding:18px;text-align:center;border:1px solid #334155}
+.kpi .val{font-size:1.8rem;font-weight:700;color:#38bdf8}
+.kpi .label{font-size:.8rem;color:#94a3b8;margin-top:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.card{background:#1e293b;border-radius:12px;padding:16px;border:1px solid #334155}
+.card h3{font-size:.95rem;color:#94a3b8;margin-bottom:12px}
+canvas{max-height:320px}
+.filters{display:flex;gap:12px;justify-content:center;margin-bottom:20px;flex-wrap:wrap}
+.filters select{background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:8px 12px;font-size:.85rem;cursor:pointer}
+.filters select:focus{outline:none;border-color:#38bdf8}
+table{width:100%;border-collapse:collapse;font-size:.82rem}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #334155}
+th{color:#38bdf8;font-weight:600}
+tr:hover{background:#334155}
+.full{grid-column:1/-1}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>📊 CSI Data Analysis Dashboard</h1>
+<p class="subtitle">Hardlines / PC — Q1 2026 (Weeks 1–12) — 34,814 interactions</p>
+
+<div class="kpi-row">
+  <div class="kpi"><div class="val">34,814</div><div class="label">Total Interactions</div></div>
+  <div class="kpi"><div class="val">78.4%</div><div class="label">Accessed Delphi</div></div>
+  <div class="kpi"><div class="val">44.3%</div><div class="label">Human Agent Joined</div></div>
+  <div class="kpi"><div class="val">80.3%</div><div class="label">Repeat Engagement (t4W)</div></div>
+  <div class="kpi"><div class="val">16.0%</div><div class="label">Pass Through</div></div>
+  <div class="kpi"><div class="val">2.3%</div><div class="label">OOS Interactions</div></div>
+  <div class="kpi"><div class="val">2.2%</div><div class="label">Sorry Messages</div></div>
+</div>
+
+<div class="filters">
+  <select id="regionFilter"><option value="all">All Regions</option><option value="EU">EU</option><option value="NA">NA</option></select>
+  <select id="metricFilter">
+    <option value="volume">Interaction Volume</option>
+    <option value="delphi">Delphi Access Rate</option>
+    <option value="human">Human Agent Rate</option>
+  </select>
+</div>
+
+<div class="grid">
+  <div class="card"><h3>Weekly Interaction Trend</h3><canvas id="weeklyChart"></canvas></div>
+  <div class="card"><h3>Interactions by Marketplace</h3><canvas id="mpChart"></canvas></div>
+  <div class="card"><h3>Top 15 Vendors</h3><canvas id="vendorChart"></canvas></div>
+  <div class="card"><h3>Delphi Access & Human Agent by Marketplace</h3><canvas id="delphiHaChart"></canvas></div>
+  <div class="card"><h3>Weekly Trend by Marketplace</h3><canvas id="mpWeekChart"></canvas></div>
+  <div class="card"><h3>Language Distribution</h3><canvas id="langChart"></canvas></div>
+  <div class="card full"><h3>Interaction Flags by Marketplace</h3><canvas id="flagsChart"></canvas></div>
+  <div class="card full">
+    <h3>Marketplace Summary Table</h3>
+    <table id="summaryTable">
+      <thead><tr><th>Marketplace</th><th>Interactions</th><th>Delphi %</th><th>Human Agent %</th><th>Repeat %</th><th>Pass Through %</th><th>OOS %</th><th>Sorry %</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const DATA = {
+  weekly: {1:453,2:2195,3:2530,4:3114,5:2955,6:3455,7:3427,8:2834,9:3349,10:3528,11:3478,12:3496},
+  mpWeek: {"BE":{1:6,2:14,3:24,4:21,5:35,6:32,7:39,8:14,9:18,10:27,11:23,12:18},"DE":{1:103,2:548,3:542,4:821,5:700,6:950,7:965,8:785,9:750,10:811,11:802,12:900},"ES":{1:62,2:254,3:365,4:449,5:408,6:520,7:426,8:372,9:429,10:597,11:535,12:562},"FR":{1:62,2:300,3:367,4:346,5:402,6:388,7:456,8:376,9:335,10:479,11:493,12:408},"IE":{1:2,2:13,3:15,4:18,5:9,6:20,7:8,8:9,9:6,10:7,11:5,12:13},"IT":{1:40,2:228,3:257,4:339,5:402,6:280,7:351,8:260,9:329,10:349,11:303,12:355},"NL":{1:16,2:43,3:58,4:48,5:51,6:70,7:70,8:64,9:68,10:85,11:67,12:46},"PL":{1:10,2:32,3:23,4:27,5:37,6:30,7:28,8:19,9:29,10:17,11:27,12:17},"SE":{1:8,2:13,3:19,4:17,5:17,6:14,7:61,8:36,9:16,10:24,11:19,12:17},"UK":{1:50,2:419,3:608,4:746,5:611,6:798,7:684,8:619,9:1020,10:828,11:850,12:830},"CA":{1:22,2:38,3:64,4:60,5:117,6:107,7:96,8:83,9:80,10:60,11:68,12:87},"MX":{1:1,2:5,3:7,4:9,5:6,6:8,7:8,8:6,9:6,10:9,11:10,12:11},"US":{1:71,2:288,3:181,4:213,5:160,6:238,7:235,8:190,9:263,10:235,11:276,12:232},"ZA":{8:1}},
+  delphi: {"BE":[142,129],"DE":[1516,7161],"ES":[1049,3930],"FR":[1165,3247],"IE":[64,61],"IT":[907,2586],"NL":[334,352],"PL":[217,79],"SE":[145,116],"UK":[850,7213],"CA":[365,517],"MX":[71,15],"US":[692,1890],"ZA":[1,0]},
+  human: {"BE":[184,87],"DE":[4531,4146],"ES":[2479,2500],"FR":[2481,1931],"IE":[86,39],"IT":[2075,1418],"NL":[560,126],"PL":[236,60],"SE":[260,1],"UK":[3579,4484],"CA":[616,266],"MX":[86,0],"US":[2222,360],"ZA":[1,0]},
+  vendors: [["TPLIP",3292],["HEWLJ",1982],["ESPST",1587],["ACTGJ",1410],["ASUSC",1353],["TS3K4",1340],["B33UR",1283],["ASWNU",1074],["4811Z",1040],["ACD35",1030],["COS6S",970],["SAMSU",935],["INGRB",741],["MIEFD",690],["NETQF",690]],
+  languages: [["en_GB",22550],["de_DE",2646],["en_US",2536],["es_ES",2532],["fr_FR",1800],["it_IT",1522],["en_CA",1012],["en_IE",123],["nl_NL",33],["pl_PL",26],["sv_SE",16],["fr_BE",16],["fr_CA",2]],
+  regionMap: {BE:"EU",DE:"EU",ES:"EU",FR:"EU",IE:"EU",IT:"EU",NL:"EU",PL:"EU",SE:"EU",UK:"EU",CA:"NA",MX:"NA",US:"NA",ZA:"EU"}
+};
+
+const COLORS = ['#38bdf8','#f472b6','#a78bfa','#34d399','#fb923c','#facc15','#f87171','#2dd4bf','#818cf8','#e879f9','#4ade80','#fbbf24','#f97316','#94a3b8'];
+const weeks = Array.from({length:12},(_,i)=>i+1);
+const weekLabels = weeks.map(w=>'Wk '+w);
+
+Chart.defaults.color = '#94a3b8';
+Chart.defaults.borderColor = '#334155';
+
+const charts = {};
+
+function getFilteredMPs(){
+  const region = document.getElementById('regionFilter').value;
+  return Object.keys(DATA.mpWeek).filter(mp => region==='all' || DATA.regionMap[mp]===region);
+}
+
+function mpTotal(mp){ return Object.values(DATA.mpWeek[mp]).reduce((a,b)=>a+b,0); }
+
+function buildAll(){
+  const mps = getFilteredMPs().sort((a,b)=>mpTotal(b)-mpTotal(a));
+
+  // Weekly trend
+  if(charts.weekly) charts.weekly.destroy();
+  const weeklyData = weeks.map(w=> mps.reduce((s,mp)=>(DATA.mpWeek[mp][w]||0)+s,0));
+  charts.weekly = new Chart(document.getElementById('weeklyChart'),{type:'line',data:{labels:weekLabels,datasets:[{label:'Interactions',data:weeklyData,borderColor:'#38bdf8',backgroundColor:'rgba(56,189,248,.15)',fill:true,tension:.3}]},options:{responsive:true,plugins:{legend:{display:false}}}});
+
+  // Marketplace bar
+  if(charts.mp) charts.mp.destroy();
+  charts.mp = new Chart(document.getElementById('mpChart'),{type:'bar',data:{labels:mps,datasets:[{label:'Interactions',data:mps.map(mpTotal),backgroundColor:COLORS.slice(0,mps.length)}]},options:{responsive:true,indexAxis:'y',plugins:{legend:{display:false}}}});
+
+  // Vendor bar
+  if(charts.vendor) charts.vendor.destroy();
+  charts.vendor = new Chart(document.getElementById('vendorChart'),{type:'bar',data:{labels:DATA.vendors.map(v=>v[0]),datasets:[{label:'Interactions',data:DATA.vendors.map(v=>v[1]),backgroundColor:'#a78bfa'}]},options:{responsive:true,plugins:{legend:{display:false}}}});
+
+  // Delphi + Human Agent grouped bar
+  if(charts.delphiHa) charts.delphiHa.destroy();
+  charts.delphiHa = new Chart(document.getElementById('delphiHaChart'),{type:'bar',data:{labels:mps,datasets:[
+    {label:'Delphi Access %',data:mps.map(mp=>{const d=DATA.delphi[mp];return d?+(d[1]/(d[0]+d[1])*100).toFixed(1):0}),backgroundColor:'#34d399'},
+    {label:'Human Agent %',data:mps.map(mp=>{const h=DATA.human[mp];return h?+(h[1]/(h[0]+h[1])*100).toFixed(1):0}),backgroundColor:'#f472b6'}
+  ]},options:{responsive:true,scales:{y:{max:100}}}});
+
+  // MP weekly trend (top 6)
+  if(charts.mpWeek) charts.mpWeek.destroy();
+  const topMPs = mps.slice(0,6);
+  charts.mpWeek = new Chart(document.getElementById('mpWeekChart'),{type:'line',data:{labels:weekLabels,datasets:topMPs.map((mp,i)=>({label:mp,data:weeks.map(w=>DATA.mpWeek[mp][w]||0),borderColor:COLORS[i],tension:.3,fill:false}))},options:{responsive:true}});
+
+  // Language doughnut
+  if(charts.lang) charts.lang.destroy();
+  charts.lang = new Chart(document.getElementById('langChart'),{type:'doughnut',data:{labels:DATA.languages.map(l=>l[0]),datasets:[{data:DATA.languages.map(l=>l[1]),backgroundColor:COLORS}]},options:{responsive:true,plugins:{legend:{position:'right'}}}});
+
+  // Flags chart per marketplace
+  if(charts.flags) charts.flags.destroy();
+  const mpFlags = {"BE":{"repeat":42.8,"passThru":7.7,"oos":0.0,"sorry":0.0},"DE":{"repeat":84.9,"passThru":18.3,"oos":2.3,"sorry":2.1},"ES":{"repeat":79.1,"passThru":11.1,"oos":1.8,"sorry":1.7},"FR":{"repeat":76.7,"passThru":15.6,"oos":2.3,"sorry":2.0},"IE":{"repeat":60.0,"passThru":0.0,"oos":0.0,"sorry":0.0},"IT":{"repeat":78.4,"passThru":17.1,"oos":2.7,"sorry":2.7},"NL":{"repeat":50.6,"passThru":9.0,"oos":0.9,"sorry":0.9},"PL":{"repeat":31.4,"passThru":0.7,"oos":0.0,"sorry":0.0},"SE":{"repeat":36.0,"passThru":12.3,"oos":2.3,"sorry":2.3},"UK":{"repeat":90.4,"passThru":13.5,"oos":1.7,"sorry":1.6},"CA":{"repeat":59.8,"passThru":19.3,"oos":3.2,"sorry":2.7},"MX":{"repeat":17.4,"passThru":0.0,"oos":0.0,"sorry":0.0},"US":{"repeat":76.3,"passThru":29.1,"oos":5.4,"sorry":5.4},"ZA":{"repeat":0.0,"passThru":0.0,"oos":0.0,"sorry":0.0}};
+  charts.flags = new Chart(document.getElementById('flagsChart'),{type:'bar',data:{labels:mps,datasets:[
+    {label:'Repeat Engagement %',data:mps.map(mp=>(mpFlags[mp]||{}).repeat||0),backgroundColor:'#38bdf8'},
+    {label:'Pass Through %',data:mps.map(mp=>(mpFlags[mp]||{}).passThru||0),backgroundColor:'#fb923c'},
+    {label:'OOS %',data:mps.map(mp=>(mpFlags[mp]||{}).oos||0),backgroundColor:'#f87171'},
+    {label:'Sorry Message %',data:mps.map(mp=>(mpFlags[mp]||{}).sorry||0),backgroundColor:'#facc15'}
+  ]},options:{responsive:true,scales:{y:{max:100}}}});
+
+  // Summary table
+  const tbody = document.querySelector('#summaryTable tbody');
+  tbody.innerHTML = '';
+  mps.forEach(mp=>{
+    const total = mpTotal(mp);
+    const d = DATA.delphi[mp]||[0,0], h = DATA.human[mp]||[0,0];
+    const delphiPct = (d[0]+d[1])? (d[1]/(d[0]+d[1])*100).toFixed(1) : '—';
+    const humanPct = (h[0]+h[1])? (h[1]/(h[0]+h[1])*100).toFixed(1) : '—';
+    const fl = mpFlags[mp]||{};
+    tbody.innerHTML += `<tr><td>${mp}</td><td>${total.toLocaleString()}</td><td>${delphiPct}%</td><td>${humanPct}%</td><td>${fl.repeat||0}%</td><td>${fl.passThru||0}%</td><td>${fl.oos||0}%</td><td>${fl.sorry||0}%</td></tr>`;
+  });
+}
+
+// Compute per-marketplace flags from raw data (we'll inject via python)
+buildAll();
+document.getElementById('regionFilter').addEventListener('change', buildAll);
+document.getElementById('metricFilter').addEventListener('change', buildAll);
+</script>
+</body>
+</html>
